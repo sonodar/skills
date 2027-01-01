@@ -19,20 +19,28 @@ Search or fetch knowledge only when needed. Fetch directly by ID when known. Sav
 
 ## Verify
 
-Register the [examples](../assets/site/examples.json) once by passing each args object to its tool. Skip conflicting names. Start a new chat on each client and send these requests in order within that chat. The examples use Japanese to exercise Japanese search.
+After saving your instructions, ask Codex to register the bundled examples if you want to run this test. Codex registers the [examples](../assets/site/examples.en.json) once by passing each args object to its tool. Skip conflicting names. Start a new chat on each client and send these requests in order within that chat.
 
 | Request | Expected additional calls |
 | --- | --- |
-| 架空の折り鶴の観察結果を見せて | list_skills → get_skill (paper-crane-report) |
-| フクロウの観察記録を出して | get_skill (owl-report) → get_knowledge (demo-owl) |
-| フクロウの書式資料も見せて | get_skill_file (references/format.md) |
-| 共通ナレッジから「フクロウ」を検索して、候補IDだけ教えて | search_knowledge |
-| スキル同期して | list_skills once more |
+| Show the fictional paper crane observation report. | list_skills → get_skill (paper-crane-report) |
+| Give me the owl observation report. | get_skill (owl-report) → get_knowledge (demo-owl) |
+| Show me the owl formatting reference too. | get_skill_file (references/format.md) |
+| Search shared knowledge for “owl” and return only matching IDs. | search_knowledge |
+| Sync skills. | list_skills once more |
 
 Check that the list contains only name, description, enabled and allow_implicit_invocation. Match each report number against the first eight characters of its skill nonce. Expect a silver paper crane and a green owl. Count one list call before sync. Check tool history or shared_mcp Worker events for extra searches. Logs alone cannot identify clients or establish success. Add a skill on another client before syncing to verify cross-client refresh.
 
-If the first call is missing, explicitly request sync in that chat to test connectivity separately from automatic selection. Check all seven tools, saved instructions and a fresh chat after saving. Implicit selection is not guaranteed.
+If the first call is missing, explicitly request sync in that chat to test connectivity separately from automatic selection. Check all nine tools, saved instructions and a fresh chat after saving. Implicit selection is not guaranteed.
 
 ## Updates
 
 Use version=0 for new save_skill and save_knowledge records and the latest retrieved version for updates. Re-read and compare on conflict. Pass resources as a JSON-encoded map from relative paths to strings. Omission preserves files and supplying it replaces the entire map. Use references/, scripts/ or assets/. Label binary data as Base64 and review scripts before use. The server never executes them. Edit disabled skills in the Site admin page.
+
+## Deletion and example cleanup
+
+Ask to review the examples registered during this setup for removal. The example skills are `owl-report` and `paper-crane-report`. The example knowledge ID is `demo-owl`. Exclude pre-existing records. Never delete by name alone if you cannot establish which records this setup created.
+
+1. Read the current target with `get_skill` or `get_knowledge`. Show its name or ID, contents, version and impact. Removing a skill deletes its files and preserves shared knowledge. Deleting knowledge removes its search entry and prevents referencing skills from reading it.
+2. Only after the user explicitly confirms the targets, call `delete_skill` with name or `delete_knowledge` with id. Include the reviewed version, full nonce and confirmed=true. On conflict, review again before retrying.
+3. On the admin page, select a skill or enter a knowledge ID, review it, check the confirmation box and delete. Disabled skills can also be removed here. Disable a skill to pause it. Permanent deletion has no undo. Request a skill sync to refresh stale catalog entries.

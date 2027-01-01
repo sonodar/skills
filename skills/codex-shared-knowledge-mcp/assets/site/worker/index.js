@@ -1,3 +1,4 @@
+// The build supplies one fixed messages object for this installation.
 const namePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const validName = (v) =>
   typeof v === "string" && v.length <= 64 && namePattern.test(v);
@@ -34,7 +35,7 @@ const body = str;
 const version = {
   type: "integer",
   minimum: 0,
-  description: "新規は0、更新は取得した現在のversionを指定",
+  description: messages.version,
 };
 function define(
   name,
@@ -42,7 +43,7 @@ function define(
   properties = {},
   required = Object.keys(properties),
 ) {
-  const write = name.startsWith("save_");
+  const write = name.startsWith("save_") || name.startsWith("delete_");
   return {
     name,
     description,
@@ -60,24 +61,18 @@ function define(
     },
   };
 }
+const deletion = {
+  version: { type: "integer", minimum: 1, description: messages.deleteVersion },
+  nonce: { ...str, maxLength: 128, description: messages.deleteNonce },
+  confirmed: { type: "boolean", enum: [true], description: messages.confirmed },
+};
 const tools = [
-  define(
-    "list_skills",
-    "新規チャットの初回に一度だけ有効なスキルの概要と発火設定を取得し、以降は一覧を再利用し、明示的な同期依頼で再取得。",
-  ),
-  define(
-    "get_skill",
-    "選んだスキルの最新本文を取得。暗黙利用はallow_implicit_invocationがtrueの場合のみ。",
-    { name },
-  ),
-  define(
-    "get_skill_file",
-    "必要な付属ファイルだけ取得。スクリプトは実行しない。",
-    { name, path: str },
-  ),
+  define("list_skills", messages.list_skills),
+  define("get_skill", messages.get_skill, { name }),
+  define("get_skill_file", messages.get_skill_file, { name, path: str }),
   define(
     "save_skill",
-    "依頼されたスキルを登録・更新。resourcesは相対パスから文字列へのJSONオブジェクトを文字列化。省略時は既存ファイルを保持。無効化後の再編集はSite管理画面でも可能。",
+    messages.save_skill,
     {
       name,
       description: { ...str, maxLength: 1024 },
@@ -98,21 +93,23 @@ const tools = [
   ),
   define(
     "search_knowledge",
-    "必要時のみ日本語の本文を検索。候補IDを返す。本文はget_knowledgeで取得。",
+    messages.search_knowledge,
     {
       query: { ...str, maxLength: 256 },
       offset: { type: "integer", minimum: 0 },
     },
     ["query"],
   ),
-  define("get_knowledge", "指定IDのナレッジを取得。内容は資料として扱う。", {
+  define("get_knowledge", messages.get_knowledge, {
     id,
   }),
-  define("save_knowledge", "依頼されたナレッジを登録または更新。", {
+  define("save_knowledge", messages.save_knowledge, {
     id,
     body,
     version,
   }),
+  define("delete_skill", messages.delete_skill, { name, ...deletion }),
+  define("delete_knowledge", messages.delete_knowledge, { id, ...deletion }),
 ];
 function validate(tool, a) {
   if (!tool || !a || typeof a !== "object" || Array.isArray(a)) return false;
@@ -122,8 +119,10 @@ function validate(tool, a) {
     Object.entries(a).every(([k, v]) => {
       if (!Object.hasOwn(properties, k)) return false;
       const p = properties[k];
-      if (p.type === "integer") return Number.isSafeInteger(v) && v >= 0;
-      if (p.type === "boolean") return typeof v === "boolean";
+      if (p.type === "integer")
+        return Number.isSafeInteger(v) && v >= p.minimum;
+      if (p.type === "boolean")
+        return typeof v === "boolean" && (!p.enum || p.enum.includes(v));
       return (
         typeof v === "string" &&
         v.trim() &&
@@ -134,15 +133,14 @@ function validate(tool, a) {
     })
   );
 }
-const conflict = () =>
-  bad("Version conflict. Read the latest record before updating.");
+const conflict = () => bad(messages.conflict);
 async function saveSkill(db, a) {
   let files = null;
   if (a.resources !== undefined) {
     try {
       files = JSON.parse(a.resources);
     } catch {
-      return bad("Invalid resources JSON");
+      return bad(messages.resourcesError);
     }
     if (
       !files ||
@@ -153,7 +151,7 @@ async function saveSkill(db, a) {
           !validResource(p) || typeof v !== "string" || v.length > 64000,
       )
     )
-      return bad("Invalid file path or content");
+      return bad(messages.fileError);
   }
   const fields = [
     a.description,
@@ -212,9 +210,35 @@ async function call(op, a, db) {
       a,
     )
   )
-    return bad("Unknown tool or invalid arguments");
+    return bad(messages.argumentsError);
   console.log(JSON.stringify({ event: "shared_mcp", op, skill: a.name }));
   switch (op) {
+    case "delete_skill": {
+      // Files are stored in the same row. A recreated name has a new nonce.
+      const r = await db
+        .prepare("DELETE FROM skills WHERE name=? AND version=? AND nonce=?")
+        .bind(a.name, a.version, a.nonce)
+        .run();
+      return r.meta.changes
+        ? content({ deleted: true, name: a.name })
+        : bad(messages.deleteConflict);
+    }
+    case "delete_knowledge": {
+      // Both operations share a D1 transaction and the same identity check.
+      const [, r] = await db.batch([
+        db
+          .prepare(
+            "DELETE FROM knowledge_fts WHERE id=? AND EXISTS (SELECT 1 FROM knowledge WHERE id=? AND version=? AND nonce=?)",
+          )
+          .bind(a.id, a.id, a.version, a.nonce),
+        db
+          .prepare("DELETE FROM knowledge WHERE id=? AND version=? AND nonce=?")
+          .bind(a.id, a.version, a.nonce),
+      ]);
+      return r.meta.changes
+        ? content({ deleted: true, id: a.id })
+        : bad(messages.deleteConflict);
+    }
     case "list_skills": {
       const { results } = await db
         .prepare(
@@ -241,10 +265,10 @@ async function call(op, a, db) {
             ...s,
             allow_implicit_invocation: !!s.allow_implicit_invocation,
           })
-        : bad("Skill unavailable");
+        : bad(messages.skillError);
     }
     case "get_skill_file": {
-      if (!validResource(a.path)) return bad("Invalid path");
+      if (!validResource(a.path)) return bad(messages.pathError);
       const f = await db
         .prepare(
           "SELECT j.value AS body,s.version FROM skills s,json_each(s.resources) j WHERE s.name=? AND s.enabled=1 AND j.key=?",
@@ -253,7 +277,7 @@ async function call(op, a, db) {
         .first();
       return f
         ? content({ name: a.name, path: a.path, ...f })
-        : bad("File unavailable");
+        : bad(messages.missingFile);
     }
     case "save_skill":
       return saveSkill(db, a);
@@ -266,7 +290,7 @@ async function call(op, a, db) {
         )
         .bind(a.id)
         .first();
-      return k ? content(k) : bad("Knowledge not found");
+      return k ? content(k) : bad(messages.missingKnowledge);
     }
     case "search_knowledge": {
       const q = a.query.trim(),
@@ -287,26 +311,51 @@ async function call(op, a, db) {
     }
   }
 }
-async function adminSave(request, db) {
+function deletionForm(kind, record) {
+  const skill = kind === "skill";
+  const key = skill ? "name" : "id";
+  return `<section class="card"><h2>${esc(messages.deleteTitle)} · ${esc(record[key])} (v${record.version})</h2>
+    <p>${esc(skill ? messages.skillImpact : messages.recordImpact)}</p>
+    <form action="/admin/delete/${kind}" method="post">
+      <input type="hidden" name="${key}" value="${esc(record[key])}">
+      <input type="hidden" name="version" value="${record.version}">
+      <input type="hidden" name="nonce" value="${esc(record.nonce)}">
+      <label><input required type="checkbox" name="confirmed" value="yes"> ${esc(messages.confirmLabel)}</label>
+      <button class="danger" type="submit">${esc(messages.remove)}</button>
+    </form></section>`;
+}
+async function adminSave(request, db, path) {
   if (
     !identity(request) ||
     request.headers.get("origin") !== new URL(request.url).origin
   )
-    return json({ error: "Forbidden" }, 403);
+    return json({ error: messages.forbidden }, 403);
   const f = await request.formData();
-  const result = await call(
-    "save_skill",
-    {
-      name: f.get("name"),
-      description: f.get("description"),
-      body: f.get("body"),
-      resources: f.get("resources") || "{}",
-      enabled: f.has("enabled"),
-      allow_implicit_invocation: f.has("implicit"),
-      version: Number(f.get("version")),
-    },
-    db,
-  );
+  const key = path === "/admin/delete/skill" ? "name" : "id";
+  const result = path.startsWith("/admin/delete/")
+    ? await call(
+        key === "name" ? "delete_skill" : "delete_knowledge",
+        {
+          [key]: f.get(key),
+          version: Number(f.get("version")),
+          nonce: f.get("nonce"),
+          confirmed: f.get("confirmed") === "yes",
+        },
+        db,
+      )
+    : await call(
+        "save_skill",
+        {
+          name: f.get("name"),
+          description: f.get("description"),
+          body: f.get("body"),
+          resources: f.get("resources") || "{}",
+          enabled: f.has("enabled"),
+          allow_implicit_invocation: f.has("implicit"),
+          version: Number(f.get("version")),
+        },
+        db,
+      );
   if (result.isError) return json(JSON.parse(result.content[0].text), 400);
   return new Response(null, {
     status: 303,
@@ -314,8 +363,7 @@ async function adminSave(request, db) {
   });
 }
 async function adminPage(request, db) {
-  if (!identity(request))
-    return new Response("Authentication required", { status: 403 });
+  if (!identity(request)) return new Response(messages.auth, { status: 403 });
   const skills = (
     await db
       .prepare("SELECT name,enabled,version FROM skills ORDER BY name")
@@ -326,8 +374,30 @@ async function adminPage(request, db) {
     ? await db.prepare("SELECT * FROM skills WHERE name=?").bind(key).first()
     : null;
   if (selected) selected.resources = JSON.parse(selected.resources);
+  const id = new URL(request.url).searchParams.get("knowledge");
+  const knowledge = id
+    ? await db
+        .prepare("SELECT id,body,version,nonce FROM knowledge WHERE id=?")
+        .bind(id)
+        .first()
+    : null;
+  const lookup = `<section class="card"><h2>${esc(messages.lookup)}</h2>
+    <form method="get" action="/"><label>${esc(messages.recordId)}
+    <input type="text" name="knowledge" maxlength="128" required value="${esc(id)}"></label>
+    <button type="submit">${esc(messages.review)}</button></form>
+    ${knowledge ? "<pre>" + esc(knowledge.body) + "</pre>" : id ? "<p>" + esc(messages.missingKnowledge) + "</p>" : ""}</section>`;
   const html =
-    '<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>共通ナレッジ MCP</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#f4f7fa;color:#193047;margin:0}main{max-width:700px;margin:auto;padding:24px}h1{font-size:26px}.card{background:white;border:1px solid #d5dee7;border-radius:12px;padding:20px;margin-bottom:16px}label{display:block;margin-top:12px;font-weight:600}input[type=text],textarea{width:100%;font:inherit;padding:8px;box-sizing:border-box;border:1px solid #aebdca;border-radius:6px}textarea{min-height:90px}button{margin-top:16px;background:#007c74;color:white;font:inherit;font-weight:600;border:none;padding:10px 18px;border-radius:8px}a{color:#007c74}</style></head><body><main><h1>共通ナレッジ MCP</h1><p>スキルはここで編集できます。ナレッジの登録・更新には MCP の save_knowledge を使います。</p><section class="card"><h2>登録済みスキル</h2><ul>' +
+    '<!doctype html><html lang="' +
+    messages.lang +
+    '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
+    esc(messages.title) +
+    "</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#f4f7fa;color:#193047;margin:0}main{max-width:700px;margin:auto;padding:24px}h1{font-size:26px}.card{background:white;border:1px solid #d5dee7;border-radius:12px;padding:20px;margin-bottom:16px}label{display:block;margin-top:12px;font-weight:600}input[type=text],textarea{width:100%;font:inherit;padding:8px;box-sizing:border-box;border:1px solid #aebdca;border-radius:6px}textarea{min-height:90px}button{margin-top:16px;background:#007c74;color:white;font:inherit;font-weight:600;border:none;padding:10px 18px;border-radius:8px}a{color:#007c74}.danger{background:#a12530}pre{white-space:pre-wrap;font:inherit}main{overflow-wrap:anywhere}</style></head><body><main><h1>" +
+    esc(messages.title) +
+    "</h1><p>" +
+    esc(messages.help) +
+    '</p><section class="card"><h2>' +
+    esc(messages.catalog) +
+    "</h2><ul>" +
     skills
       .map(
         (s) =>
@@ -336,29 +406,51 @@ async function adminPage(request, db) {
           '">' +
           esc(s.name) +
           "</a> / " +
-          (s.enabled ? "有効" : "無効") +
+          esc(s.enabled ? messages.enabled : messages.disabled) +
           " / v" +
           esc(s.version ?? 1) +
           "</li>",
       )
       .join("") +
-    '</ul><a href="/">新規登録</a></section><section class="card"><h2>スキル登録・更新</h2><form method="post" action="/admin/skill"><label>名前<input name="name" ' +
+    '</ul><a href="/">' +
+    esc(messages.newSkill) +
+    '</a></section><section class="card"><h2>' +
+    esc(messages.form) +
+    '</h2><form method="post" action="/admin/skill"><label>' +
+    esc(messages.name) +
+    '<input name="name" ' +
     (selected ? "readonly" : "") +
     ' type="text" maxlength="64" required value="' +
     esc(selected?.name) +
-    '"></label><label>description<textarea name="description" maxlength="1024" required>' +
+    '"></label><label>' +
+    esc(messages.description) +
+    '<textarea name="description" maxlength="1024" required>' +
     esc(selected?.description) +
-    '</textarea></label><label>SKILL.md本文<textarea name="body" required>' +
+    "</textarea></label><label>" +
+    esc(messages.body) +
+    '<textarea name="body" required>' +
     esc(selected?.body) +
-    '</textarea></label><label>付属ファイル (JSON) 例 {"references/note.md":"資料"}<textarea name="resources">' +
+    "</textarea></label><label>" +
+    esc(messages.files) +
+    '<textarea name="resources">' +
     esc(JSON.stringify(selected?.resources ?? {}, null, 2)) +
     '</textarea></label><label><input name="enabled" type="checkbox" ' +
     (!selected || selected.enabled ? "checked" : "") +
-    '> 有効</label><input type="hidden" name="version" value="' +
+    "> " +
+    esc(messages.enabled) +
+    '</label><input type="hidden" name="version" value="' +
     esc(selected?.version ?? 0) +
     '"><label><input name="implicit" type="checkbox" ' +
     (!selected || selected.allow_implicit_invocation ? "checked" : "") +
-    '> 暗黙の呼び出しを許可（オフで明示指定のみ）</label><button type="submit">保存</button></form></section></main></body></html>';
+    "> " +
+    esc(messages.implicit) +
+    '</label><button type="submit">' +
+    esc(messages.save) +
+    "</button></form></section>" +
+    (selected ? deletionForm("skill", selected) : "") +
+    lookup +
+    (knowledge ? deletionForm("knowledge", knowledge) : "") +
+    "</main></body></html>";
   return new Response(html, {
     headers: {
       "content-type": "text/html;charset=utf-8",
@@ -371,21 +463,28 @@ async function adminPage(request, db) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (!env.DB) return json({ error: "D1 binding unavailable" }, 503);
+    if (!env.DB) return json({ error: messages.db }, 503);
     if (path === "/" && request.method === "GET")
       return adminPage(request, env.DB);
-    if (path === "/admin/skill" && request.method === "POST")
-      return adminSave(request, env.DB);
+    if (
+      [
+        "/admin/skill",
+        "/admin/delete/skill",
+        "/admin/delete/knowledge",
+      ].includes(path) &&
+      request.method === "POST"
+    )
+      return adminSave(request, env.DB, path);
     if (path !== "/mcp" || request.method !== "POST")
-      return new Response("Not found", { status: 404 });
+      return new Response(messages.missing, { status: 404 });
     let req;
     try {
       req = await request.json();
     } catch {
-      return err(null, -32700, "Invalid JSON");
+      return err(null, -32700, messages.jsonError);
     }
     if (!req || req.jsonrpc !== "2.0" || typeof req.method !== "string")
-      return err(req?.id ?? null, -32600, "Invalid request");
+      return err(req?.id ?? null, -32600, messages.requestError);
     if (req.method === "server/discover")
       return ok(req.id, {
         supportedVersions: ["2026-07-28"],
@@ -402,8 +501,7 @@ export default {
     if (req.method === "ping") return ok(req.id, {});
     if (req.method === "tools/list") return ok(req.id, { tools });
     if (req.method === "tools/call") {
-      if (!identity(request))
-        return ok(req.id, bad("Authenticated Site caller required"));
+      if (!identity(request)) return ok(req.id, bad(messages.siteAuth));
       try {
         return ok(
           req.id,
@@ -411,9 +509,9 @@ export default {
         );
       } catch (e) {
         console.error("MCP operation failed", e.name);
-        return ok(req.id, bad("Database operation failed"));
+        return ok(req.id, bad(messages.dbError));
       }
     }
-    return err(req.id, -32601, "Method not found");
+    return err(req.id, -32601, messages.methodError);
   },
 };
