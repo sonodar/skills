@@ -2,7 +2,7 @@
 
 English | [日本語（原本）](README.ja.md)
 
-**For OpenAI environments only.** Reuse procedures saved in Codex on Mac from ChatGPT on iPhone, Dot and Codex Cloud. Your private ChatGPT Site stores your skills and knowledge.
+**For OpenAI environments only.** You can share skills and knowledge saved through Shared Knowledge MCP across Codex on Mac, Codex Cloud, Dot and ChatGPT on iPhone. Your private ChatGPT Site stores your skills and knowledge.
 
 > **Important** This implementation relies on ChatGPT Sites using Cloudflare D1 as its database backend and allowing the Worker to access D1 directly. This MCP server will stop working if a backend change removes D1 support or ChatGPT Sites blocks direct access from the Worker.
 
