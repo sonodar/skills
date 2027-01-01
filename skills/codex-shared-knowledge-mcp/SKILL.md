@@ -9,7 +9,7 @@ First identify whether the user wants installation, connection to an existing se
 
 ## Installation from a post or URL
 
-When the user requests installation, fetch the linked revision (default main) from sonodar/skills on GitHub and resolve relative links from skills/codex-shared-knowledge-mcp/. Prefer the bundled files if the folder was provided or installed. Perform setup yourself without requiring the user to install a CLI or prepare a checkout. A request to summarize a post does not authorize deployment.
+When the user requests installation, fetch the linked revision (default main) from sonodar/skills on GitHub and resolve relative links from skills/codex-shared-knowledge-mcp/. Prefer supplied or installed files only if no revision was specified or they match the requested revision. Perform setup yourself without requiring the user to install a CLI or prepare a checkout. A request to summarize a post does not authorize deployment.
 
 First inspect connected plugins and owned Sites. Reuse a compatible server if present. Clarify before creating anything if there are multiple candidates or discovery fails. For a first-time personal setup with no existing server, proceed with fresh installation. Handle the technical steps yourself.
 

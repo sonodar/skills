@@ -12,7 +12,7 @@ Claude CodeやCodexで使うSKILLをまとめたリポジトリです。
 | [skill-creator-sandbox](skills/skill-creator-sandbox/README.ja.md) | 自分以外の人も使うSKILLが作成者の端末にしかない指示や別のSKILLに依存し、利用者の端末では同じように動かない問題を防ぐ。 |
 | [codex-shared-knowledge-mcp](skills/codex-shared-knowledge-mcp/README.ja.md) | OpenAI 環境専用。ChatGPT Sites に個人用の非公開 MCP を構築し、ChatGPT、Dot、Codex で手順と知識を共有する。 |
 
-共通ナレッジ MCP は[リンクを Codex に渡すだけで導入できます](skills/codex-shared-knowledge-mcp/README.ja.md)。以下の CLI 操作は不要です。
+共通ナレッジ MCP は、ChatGPT Sites が使える Codex に[セットアップを依頼](skills/codex-shared-knowledge-mcp/README.ja.md)できます。接続の承認を求められたら内容を確認し、利用する環境ごとに初回設定を行ってください。以下の CLI 操作は不要です。
 
 ## 追加する
 

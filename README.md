@@ -12,7 +12,7 @@ Use the [skills CLI](https://github.com/vercel-labs/skills) to install the skill
 | [skill-creator-sandbox](skills/skill-creator-sandbox/README.md) | Helps prevent skills used by others from relying on instructions or other skills found only on the author’s machine, so they can work on users’ machines too. |
 | [codex-shared-knowledge-mcp](skills/codex-shared-knowledge-mcp/README.md) | OpenAI only. Set up a private ChatGPT Sites MCP server to share procedures and knowledge across ChatGPT, Dot and Codex. |
 
-For Shared Knowledge MCP, [send the setup link to Codex](skills/codex-shared-knowledge-mcp/README.md) and skip the CLI steps below.
+For Shared Knowledge MCP, [ask Codex to set it up](skills/codex-shared-knowledge-mcp/README.md) in an environment with ChatGPT Sites access. Review any connection prompts and complete setup once per client. You can skip the CLI steps below.
 
 ## Install
 
