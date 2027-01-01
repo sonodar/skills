@@ -1,0 +1,10 @@
+{
+  "name": "shared-knowledge-mcp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "configure": "node scripts/configure.mjs",
+    "test": "node scripts/test-shared.mjs ja && node scripts/test-shared.mjs en",
+    "build": "node scripts/build.mjs"
+  }
+}

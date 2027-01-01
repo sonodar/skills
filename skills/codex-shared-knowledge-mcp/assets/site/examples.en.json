@@ -1,0 +1,33 @@
+[
+  {
+    "tool": "save_knowledge",
+    "args": {
+      "id": "demo-owl",
+      "body": "A green owl flies.",
+      "version": 0
+    }
+  },
+  {
+    "tool": "save_skill",
+    "args": {
+      "name": "owl-report",
+      "description": "Use for owl observation reports or results.",
+      "body": "Read demo-owl using get_knowledge. Extract the color and action. Use the first eight characters of this skill’s nonce from get_skill as the observation number. Output one line in the form Number | Color | Action. Fetch references/format.md only if the user also requests the formatting reference.",
+      "resources": "{\"references/format.md\": \"Number | Color | Action\"}",
+      "enabled": true,
+      "allow_implicit_invocation": true,
+      "version": 0
+    }
+  },
+  {
+    "tool": "save_skill",
+    "args": {
+      "name": "paper-crane-report",
+      "description": "Use for fictional paper crane observation reports or results. Exclude requests for folding instructions.",
+      "body": "Use the first eight characters of this skill’s nonce as the number. Output only one line in the form Paper crane report | Number | Silver | Spreads its wings. No other information is needed.",
+      "enabled": true,
+      "allow_implicit_invocation": true,
+      "version": 0
+    }
+  }
+]
