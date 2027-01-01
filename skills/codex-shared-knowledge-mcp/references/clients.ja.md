@@ -14,7 +14,7 @@
 ```text
 Shared Knowledge MCP を使う。新規チャットの初回に list_skills を1回実行し、その後は一覧を再利用する。明示的な同期依頼時のみ再取得し、成功時に置き換える。失敗時は旧一覧を保持して報告する。
 有効なスキルを説明から選び、allow_implicit_invocation が false なら明示指定時だけ使う。利用時に get_skill で最新本文を取得して手順に従い、付属資料は必要時だけ get_skill_file で取得する。
-ナレッジは必要時だけ検索・取得する。ID が分かれば直接取得する。スキルと共通ナレッジの保存・更新先は同 MCP とする。
+ナレッジは必要時だけ検索・取得する。ID が分かれば直接取得する。スキルと共通ナレッジの保存・更新先は同 MCP とする。更新時は最新のレコードを読み、version と nonce 全文、変更項目だけを指定する。
 ```
 
 ## 動作確認
@@ -35,7 +35,9 @@ Shared Knowledge MCP を使う。新規チャットの初回に list_skills を1
 
 ## 更新
 
-save_skill と save_knowledge は新規 version=0、更新時は取得した最新 version を指定します。競合したら再取得して差分を確認します。resources は相対パスから文字列への対応を JSON 文字列にして渡します。省略で保持、指定で全置換です。references/、scripts/、assets/ に対応します。バイナリは Base64 と明記して保存し、スクリプトは内容を確認してから扱います。サーバーは実行しません。無効化したスキルは Site の管理画面で再編集できます。
+save_skill と save_knowledge は新規登録時に version=0 を指定し、nonce を省略します。更新時は get_skill または get_knowledge で取得した最新の version と nonce 全文を指定します。競合したら再取得して差分を確認します。説明を編集するときは get_skill の最新の説明を使います。スキル本文だけの更新には name、version、nonce、body を渡します。省略した項目は保持されます。
+
+resources は相対パスから文字列への対応を JSON 文字列にして渡します。省略で保持、指定で全置換です。references/、scripts/、assets/ に対応します。バイナリは Base64 と明記して保存し、スクリプトは内容を確認してから扱います。サーバーは実行しません。無効化したスキルは Site の管理画面で再編集できます。
 
 ## 削除とサンプルの片付け
 

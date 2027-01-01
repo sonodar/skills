@@ -118,8 +118,10 @@ assert.deepEqual(await search(craneKey), []);
 assert.deepEqual(await search(ja ? "緑" : "ow"), [k.id]);
 const id = "test";
 await call("save_knowledge", { id, body: "山のふもと", version: 0 });
-await call("save_knowledge", { id, body: "青い海", version: 1 });
-await call("save_knowledge", { id, body: "古い記録", version: 1 }, true);
+const { nonce } = await call("get_knowledge", { id });
+await call("save_knowledge", { id, body: "invalid", version: 1 }, true);
+await call("save_knowledge", { id, body: "青い海", version: 1, nonce });
+await call("save_knowledge", { id, body: "古い記録", version: 1, nonce }, true);
 assert.deepEqual(await search("山のふもと"), []);
 assert.deepEqual(await search("青い海"), [id]);
 const s = {
@@ -148,24 +150,50 @@ await call("save_skill", {
   description: "改訂版",
   body: "two",
   version: before.version,
+  nonce: before.nonce,
 });
 const latest = await call("get_skill", { name: entry.name });
 assert.deepEqual(history.slice(start), ["save_skill", "get_skill"]);
 assert.equal(latest.body, "two");
 assert.equal(latest.version, before.version + 1);
 assert.equal(entry.description, s.description);
+assert.equal(latest.description, "改訂版");
+// A body edit must preserve metadata changed after the catalog was read.
+const edit = { name: entry.name, version: latest.version, nonce: latest.nonce };
+await call("save_skill", edit, true);
+await call(
+  "save_skill",
+  { name: entry.name, version: latest.version, body: "invalid" },
+  true,
+);
+await call("save_skill", { ...edit, body: "three" });
+const updated = await call("get_skill", { name: entry.name });
+assert.deepEqual(updated, {
+  ...latest,
+  body: "three",
+  version: latest.version + 1,
+});
 const synced = await call("list_skills");
 assert.equal(
   synced.skills.find((item) => item.name === s.name).description,
   "改訂版",
 );
-await call("save_skill", { ...s, version: before.version }, true);
+await call(
+  "save_skill",
+  { ...s, version: before.version, nonce: before.nonce },
+  true,
+);
 assert.equal(
   (await call("get_skill_file", { name: "test", path })).body,
   "support",
 );
 await call("get_skill_file", { name: "test", path: "scripts/../note" }, true);
-await call("save_skill", { ...s, enabled: false, version: 2 });
+await call("save_skill", {
+  name: s.name,
+  enabled: false,
+  version: updated.version,
+  nonce: updated.nonce,
+});
 assert.equal((await call("list_skills")).skills.length, 2);
 await call("get_skill", { name: "test" }, true);
 await call("get_skill_file", { name: "test", path }, true);
@@ -242,6 +270,15 @@ assert((await call("delete_knowledge", record)).deleted);
 assert.deepEqual(await search(owlKey), []);
 await call("get_knowledge", { id: k.id }, true);
 await call("save_knowledge", { id: k.id, version: 0, body: k.body });
+const replacement = await call("get_knowledge", { id: k.id });
+assert.equal(replacement.version, k.version);
+assert.notEqual(replacement.nonce, k.nonce);
+await call(
+  "save_knowledge",
+  { id: k.id, body: "stale", version: k.version, nonce: k.nonce },
+  true,
+);
+assert.deepEqual(await call("get_knowledge", { id: k.id }), replacement);
 await call("delete_knowledge", record, true);
 assert.deepEqual(await search(owlKey), [k.id]);
 assert.equal(
@@ -286,5 +323,70 @@ for (const [kind, route] of [
 assert.deepEqual(await search(owlKey), []);
 assert.deepEqual(await search("青い海"), [id]);
 await call("get_skill", { name: crane.name }, true);
+
+// Keep a real editor form open across deletion and recreation.
+const name = "recreated";
+async function editor() {
+  const markup = await (await admin("/?skill=" + name)).text();
+  const form = markup.split('action="/admin/skill"')[1].split("</form>")[0];
+  return {
+    name,
+    description: s.description,
+    enabled: "on",
+    body: "edited",
+    version: form.match(/name="version" value="([^"]+)"/)[1],
+    nonce: form.match(/name="nonce" value="([^"]+)"/)[1],
+    resources: form
+      .match(/name="resources">([^<]*)<\/textarea>/)[1]
+      .replaceAll("&quot;", '"'),
+  };
+}
+await call("save_skill", { name, version: 0, body: "incomplete" }, true);
+await call("save_skill", { ...s, name });
+const old = await call("get_skill", { name });
+const stale = await editor();
+assert.equal(stale.nonce, old.nonce);
+await call("delete_skill", { name, ...confirmation(old) });
+const files = {
+  "assets/a.txt": "a".repeat(64000),
+  "assets/b.txt": "b".repeat(64000),
+  "assets/c.txt": "c".repeat(64000),
+  "assets/d.txt": "",
+};
+files["assets/d.txt"] = "d".repeat(255993 - JSON.stringify(files).length);
+await call("save_skill", {
+  ...s,
+  name,
+  body: "new",
+  resources: JSON.stringify(files),
+});
+const fresh = await call("get_skill", { name });
+assert.equal(fresh.version, old.version);
+assert.notEqual(fresh.nonce, old.nonce);
+await call(
+  "save_skill",
+  { ...s, name, version: old.version, nonce: old.nonce },
+  true,
+);
+assert.equal((await admin("/admin/skill", stale)).status, 400);
+assert.deepEqual(await call("get_skill", { name }), fresh);
+
+// Formatting alone must not consume the resource budget.
+const form = await editor();
+assert.equal(form.resources.length, 256010);
+for (const resources of [
+  "{",
+  JSON.stringify({ ...files, "assets/e.txt": "extra" }),
+]) {
+  assert.equal(
+    (await admin("/admin/skill", { ...form, resources })).status,
+    400,
+  );
+}
+assert.equal((await admin("/admin/skill", form)).status, 303);
+assert.equal((await call("get_skill", { name })).body, form.body);
+for (const [path, value] of Object.entries(files)) {
+  assert.equal((await call("get_skill_file", { name, path })).body, value);
+}
 console.log(language);
 console.log("PASS");

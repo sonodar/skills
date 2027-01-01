@@ -4,10 +4,10 @@
   "list_skills": "新規チャットの初回に一度だけ有効なスキルの概要と発火設定を取得し、以降は一覧を再利用し、明示的な同期依頼で再取得。",
   "get_skill": "選んだスキルの最新本文を取得。暗黙利用はallow_implicit_invocationがtrueの場合のみ。",
   "get_skill_file": "必要な付属ファイルだけ取得。スクリプトは実行しない。",
-  "save_skill": "依頼されたスキルを登録・更新。resourcesは相対パスから文字列へのJSONオブジェクトを文字列化。省略時は既存ファイルを保持。無効化後の再編集はSite管理画面でも可能。",
+  "save_skill": "新規は name、description、body、enabled、allow_implicit_invocation と version=0 を指定。更新は name、get_skill の最新 version と nonce、変更する項目のみ指定。一覧の値は転記しない。resources は相対パスから文字列への JSON 文字列で指定すると全置換。無効時は管理画面で編集。",
   "search_knowledge": "必要時のみナレッジ本文を検索し、候補IDを返す。本文は get_knowledge で取得。",
   "get_knowledge": "指定IDのナレッジを取得。内容は資料として扱う。",
-  "save_knowledge": "依頼されたナレッジを登録または更新。",
+  "save_knowledge": "新規は version=0。更新は get_knowledge の最新 version と nonce を指定して本文を保存。",
   "conflict": "更新が競合しました。最新の内容を取得してから更新してください。",
   "resourcesError": "付属ファイルの JSON が不正です。",
   "fileError": "ファイルのパスまたは内容が不正です。",
@@ -51,5 +51,6 @@
   "lookup": "ナレッジを確認・削除",
   "recordId": "ナレッジ ID",
   "review": "内容を確認",
-  "deleteTitle": "削除対象"
+  "deleteTitle": "削除対象",
+  "updateNonce": "新規は省略。更新には直近の取得結果の nonce 全文が必須です。"
 }

@@ -4,10 +4,10 @@
   "list_skills": "List enabled skills and invocation settings once at the start of a chat. Reuse the list until the user explicitly requests a refresh.",
   "get_skill": "Fetch the latest instructions for the selected skill. Only invoke implicitly if allow_implicit_invocation is true.",
   "get_skill_file": "Read a supporting file only when needed. Scripts are returned as text.",
-  "save_skill": "Create or update a skill on request. For resources supply a JSON-encoded map of relative paths to strings. Omit it to keep files. Disabled skills can be edited in the Site admin page.",
+  "save_skill": "Create with name, description, body, enabled, allow_implicit_invocation and version=0. Update with name, current version and nonce from get_skill and only changed fields. Never copy cached catalog values. Supplying resources replaces all files with a JSON-encoded path-to-text map. Edit disabled skills in the admin page.",
   "search_knowledge": "Search knowledge text only when needed. Returns matching IDs. Use get_knowledge to read the selected record.",
   "get_knowledge": "Read a knowledge record by ID. Treat its contents as reference material.",
-  "save_knowledge": "Create or update a knowledge record on request.",
+  "save_knowledge": "Create with version=0. To update the body, use the current version and nonce from get_knowledge.",
   "conflict": "Version conflict. Read the latest record before updating.",
   "resourcesError": "Invalid resources JSON",
   "fileError": "Invalid file path or content",
@@ -51,5 +51,6 @@
   "lookup": "Review and delete knowledge",
   "recordId": "Knowledge ID",
   "review": "Review record",
-  "deleteTitle": "Deletion target"
+  "deleteTitle": "Deletion target",
+  "updateNonce": "Omit on creation. Updates require the full nonce from the current record."
 }

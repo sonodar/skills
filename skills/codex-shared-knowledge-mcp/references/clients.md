@@ -14,7 +14,7 @@ Save once per client. Preserve unrelated instructions. If asking an agent to per
 ```text
 Use Shared Knowledge MCP. Call list_skills once on the first request of each new chat and reuse that list. Refresh only on explicit sync requests. Replace the list on success or keep the previous list and report failure.
 Select enabled skills by description. Use skills with allow_implicit_invocation=false only on explicit request. Fetch the latest body with get_skill on use and follow its steps. Fetch files with get_skill_file only as needed.
-Search or fetch knowledge only when needed. Fetch directly by ID when known. Save and update shared skills and knowledge through this MCP.
+Search or fetch knowledge only when needed. Fetch directly by ID when known. Save and update shared skills and knowledge through this MCP. For updates, read the current record and send its version, full nonce and only the changed fields.
 ```
 
 ## Verify
@@ -35,7 +35,9 @@ If the first call is missing, explicitly request sync in that chat to test conne
 
 ## Updates
 
-Use version=0 for new save_skill and save_knowledge records and the latest retrieved version for updates. Re-read and compare on conflict. Pass resources as a JSON-encoded map from relative paths to strings. Omission preserves files and supplying it replaces the entire map. Use references/, scripts/ or assets/. Label binary data as Base64 and review scripts before use. The server never executes them. Edit disabled skills in the Site admin page.
+Use version=0 and omit nonce when creating a record with save_skill or save_knowledge. For updates, use the version and full nonce from get_skill or get_knowledge. Re-read and compare on conflict. Use the current description from get_skill when editing it. For body-only edits, send just name, version, nonce and body. Omitted skill fields stay unchanged.
+
+Pass resources as a JSON-encoded map from relative paths to strings. Omission preserves files and supplying it replaces the entire map. Use references/, scripts/ or assets/. Label binary data as Base64 and review scripts before use. The server never executes them. Edit disabled skills in the Site admin page.
 
 ## Deletion and example cleanup
 

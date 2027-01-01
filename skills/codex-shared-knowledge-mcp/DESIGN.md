@@ -50,6 +50,8 @@ This depends on the model following instructions and retaining the catalog in co
 
 **The catalog is a snapshot.** A skill added on Mac will be absent from the list already held by another chat. Descriptions and invocation settings can also become stale. For a known name, each `get_skill` call reads the current body. A disabled skill becomes inaccessible even if its name remains in the snapshot.
 
+The catalog guides selection. For edits, read the current record and send only the fields being changed. This keeps a cached description from overwriting a newer one during a body edit. Each update checks both the version and the full nonce because recreating the same name or ID resets the version but generates a new nonce.
+
 The person who adds a skill is the person who will use it. They know what changed and can ask to “sync skills” if they need it immediately. Otherwise the next chat is soon enough. A successful sync replaces the entire list. A failed sync preserves the previous list and reports the failure. This is why we avoided per-turn polling and change notifications. Revisit that decision if multiple authors can make changes unknown to one another.
 
 ## Evidence and limits

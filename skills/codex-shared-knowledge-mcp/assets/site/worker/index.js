@@ -61,6 +61,11 @@ function define(
     },
   };
 }
+const updateNonce = {
+  ...str,
+  maxLength: 128,
+  description: messages.updateNonce,
+};
 const deletion = {
   version: { type: "integer", minimum: 1, description: messages.deleteVersion },
   nonce: { ...str, maxLength: 128, description: messages.deleteNonce },
@@ -80,16 +85,10 @@ const tools = [
       enabled: flag,
       allow_implicit_invocation: flag,
       version,
+      nonce: updateNonce,
       resources: { ...str, maxLength: 256000 },
     },
-    [
-      "name",
-      "description",
-      "body",
-      "enabled",
-      "allow_implicit_invocation",
-      "version",
-    ],
+    ["name", "version"],
   ),
   define(
     "search_knowledge",
@@ -103,16 +102,40 @@ const tools = [
   define("get_knowledge", messages.get_knowledge, {
     id,
   }),
-  define("save_knowledge", messages.save_knowledge, {
-    id,
-    body,
-    version,
-  }),
+  define(
+    "save_knowledge",
+    messages.save_knowledge,
+    {
+      id,
+      body,
+      version,
+      nonce: updateNonce,
+    },
+    ["id", "body", "version"],
+  ),
   define("delete_skill", messages.delete_skill, { name, ...deletion }),
   define("delete_knowledge", messages.delete_knowledge, { id, ...deletion }),
 ];
 function validate(tool, a) {
   if (!tool || !a || typeof a !== "object" || Array.isArray(a)) return false;
+  if (tool.name === "save_skill" || tool.name === "save_knowledge") {
+    const creating = a.version === 0;
+    if (creating === Object.hasOwn(a, "nonce")) return false;
+    if (tool.name === "save_skill") {
+      const fields = [
+        "description",
+        "body",
+        "enabled",
+        "allow_implicit_invocation",
+      ];
+      if (creating && !fields.every((k) => Object.hasOwn(a, k))) return false;
+      if (
+        !creating &&
+        ![...fields, "resources"].some((k) => Object.hasOwn(a, k))
+      )
+        return false;
+    }
+  }
   const { properties, required } = tool.inputSchema;
   return (
     required.every((k) => Object.hasOwn(a, k)) &&
@@ -154,11 +177,13 @@ async function saveSkill(db, a) {
       return bad(messages.fileError);
   }
   const fields = [
-    a.description,
-    a.body,
-    +a.enabled,
-    +a.allow_implicit_invocation,
-    a.resources ?? null,
+    a.description ?? null,
+    a.body ?? null,
+    a.enabled === undefined ? null : Number(a.enabled),
+    a.allow_implicit_invocation === undefined
+      ? null
+      : Number(a.allow_implicit_invocation),
+    files === null ? null : JSON.stringify(files),
   ];
   const stmt =
     a.version === 0
@@ -169,9 +194,14 @@ async function saveSkill(db, a) {
           .bind(a.name, ...fields, crypto.randomUUID())
       : db
           .prepare(
-            "UPDATE skills SET description=?,body=?,enabled=?,allow_implicit_invocation=?,resources=coalesce(?,resources),version=version+1 WHERE name=? AND version=?",
+            `UPDATE skills SET
+              description=coalesce(?,description), body=coalesce(?,body),
+              enabled=coalesce(?,enabled),
+              allow_implicit_invocation=coalesce(?,allow_implicit_invocation),
+              resources=coalesce(?,resources), version=version+1
+            WHERE name=? AND version=? AND nonce=?`,
           )
-          .bind(...fields, a.name, a.version);
+          .bind(...fields, a.name, a.version, a.nonce);
   const r = await stmt.run();
   return r.meta.changes
     ? content({ name: a.name, version: a.version + 1 })
@@ -187,9 +217,9 @@ async function saveKnowledge(db, a) {
           .bind(a.id, a.body, crypto.randomUUID())
       : db
           .prepare(
-            "UPDATE knowledge SET body=?,version=version+1 WHERE id=? AND version=?",
+            "UPDATE knowledge SET body=?,version=version+1 WHERE id=? AND version=? AND nonce=?",
           )
-          .bind(a.body, a.id, a.version);
+          .bind(a.body, a.id, a.version, a.nonce);
   const [r] = await db.batch([
     stmt,
     db.prepare("DELETE FROM knowledge_fts WHERE id=?").bind(a.id),
@@ -256,7 +286,7 @@ async function call(op, a, db) {
     case "get_skill": {
       const s = await db
         .prepare(
-          "SELECT name,body,version,nonce,allow_implicit_invocation FROM skills WHERE name=? AND enabled=1",
+          "SELECT name,description,body,version,nonce,allow_implicit_invocation FROM skills WHERE name=? AND enabled=1",
         )
         .bind(a.name)
         .first();
@@ -331,6 +361,17 @@ async function adminSave(request, db, path) {
   )
     return json({ error: messages.forbidden }, 403);
   const f = await request.formData();
+  // The editor pretty-prints JSON. Apply the MCP size limit to compact JSON.
+  if (path === "/admin/skill" && f.has("resources")) {
+    try {
+      f.set(
+        "resources",
+        JSON.stringify(JSON.parse(f.get("resources") || "{}")),
+      );
+    } catch {
+      return json({ error: messages.resourcesError }, 400);
+    }
+  }
   const key = path === "/admin/delete/skill" ? "name" : "id";
   const result = path.startsWith("/admin/delete/")
     ? await call(
@@ -349,7 +390,8 @@ async function adminSave(request, db, path) {
           name: f.get("name"),
           description: f.get("description"),
           body: f.get("body"),
-          resources: f.get("resources") || "{}",
+          ...(f.has("resources") ? { resources: f.get("resources") } : {}),
+          ...(f.has("nonce") ? { nonce: f.get("nonce") } : {}),
           enabled: f.has("enabled"),
           allow_implicit_invocation: f.has("implicit"),
           version: Number(f.get("version")),
@@ -440,7 +482,11 @@ async function adminPage(request, db) {
     esc(messages.enabled) +
     '</label><input type="hidden" name="version" value="' +
     esc(selected?.version ?? 0) +
-    '"><label><input name="implicit" type="checkbox" ' +
+    '">' +
+    (selected
+      ? '<input type="hidden" name="nonce" value="' + esc(selected.nonce) + '">'
+      : "") +
+    '<label><input name="implicit" type="checkbox" ' +
     (!selected || selected.allow_implicit_invocation ? "checked" : "") +
     "> " +
     esc(messages.implicit) +
