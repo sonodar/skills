@@ -48,7 +48,7 @@ This depends on the model following instructions and retaining the catalog in co
 
 ### What changes when another chat adds a skill?
 
-**The catalog is a snapshot.** A skill added on Mac will be absent from the list already held by another chat. Descriptions and invocation settings can also become stale. For a known name, each `get_skill` call reads the current body. A disabled skill becomes inaccessible even if its name remains in the snapshot.
+**The catalog is a snapshot.** If you register a skill in one chat, another chat that already fetched its list will not see the new skill until you refresh that list. Descriptions and invocation settings can also become stale. For a known name, each `get_skill` call reads the current body. A disabled skill becomes inaccessible even if its name remains in the snapshot.
 
 The catalog guides selection. For edits, read the current record and send only the fields being changed. This keeps a cached description from overwriting a newer one during a body edit. Each update checks both the version and the full nonce because recreating the same name or ID resets the version but generates a new nonce.
 

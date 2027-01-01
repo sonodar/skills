@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語（原本）
 
-**OpenAI 環境専用です。** 共通ナレッジ MCP に登録したスキルやナレッジを、Mac の Codex、Codex Cloud、Dot、iPhone の ChatGPT で共有できます。スキルとナレッジは自分専用の ChatGPT Sites にまとめます。
+**OpenAI 環境専用です。** 共通ナレッジ MCP に登録したスキルやナレッジを、ローカルの Codex、Codex Cloud、Dot、ChatGPT で共有できます。スキルとナレッジは自分専用の ChatGPT Sites にまとめます。
 
 > **重要** この実装は、ChatGPT Sites のバックエンドで Cloudflare D1 を使用し、Worker から D1 に直接アクセスできることを前提としています。バックエンドの変更によって D1 が使えなくなった場合や、Worker からの直接アクセスが禁止された場合は、この MCP は動作しなくなります。
 
