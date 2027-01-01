@@ -1,0 +1,29 @@
+[
+  {
+    "tool": "save_knowledge",
+    "args": { "id": "demo-owl", "body": "緑のフクロウが飛ぶ。", "version": 0 }
+  },
+  {
+    "tool": "save_skill",
+    "args": {
+      "name": "owl-report",
+      "description": "フクロウの観察記録や観察結果を求められたときに使う。",
+      "body": "get_knowledge で demo-owl を取得し、色と動作を抽出する。get_skill で返った自分の nonce の先頭8文字を観察番号として、観察番号｜色｜動作の1行を出す。書式資料も求められた場合だけ references/format.md を取得する。",
+      "resources": "{\"references/format.md\":\"観察番号｜色｜動作\"}",
+      "enabled": true,
+      "allow_implicit_invocation": true,
+      "version": 0
+    }
+  },
+  {
+    "tool": "save_skill",
+    "args": {
+      "name": "paper-crane-report",
+      "description": "架空の折り鶴の観察票や観察結果を求められたときに使う。折り方の質問には使わない。",
+      "body": "自分の nonce の先頭8文字を番号として、紙鶴観察票｜番号｜銀色｜羽を広げる の1行だけを出力する。外部資料は不要。",
+      "enabled": true,
+      "allow_implicit_invocation": true,
+      "version": 0
+    }
+  }
+]
